@@ -40,18 +40,18 @@ func SendPostmarkEmail(from, to, subject, content, stream, postmarkToken string)
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return fmt.Errorf("marshal message body: %v", err)
+		return fmt.Errorf("marshal message body: %w", err)
 	}
 	req, err := http.NewRequest(http.MethodPost, "https://api.postmarkapp.com/email", bytes.NewBuffer(payload))
 	if err != nil {
-		return fmt.Errorf("prepare request for postmark: %v", err)
+		return fmt.Errorf("prepare request for postmark: %w", err)
 	}
 	req.Header.Add("Accept", "application/json")
 	req.Header.Add("Content-Type", "application/json")
 	req.Header.Add("X-Postmark-Server-Token", postmarkToken)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("send email via postmark: %v", err)
+		return fmt.Errorf("send email via postmark: %w", err)
 	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("send email via postmark: status code: %d", res.StatusCode)
