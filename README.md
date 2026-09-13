@@ -106,6 +106,14 @@ Copy it down to the localhost:
 
     scp patrick@cloud-castle-mvp:cloud_castle.sql.gz .
 
+Run PostgreSQL as a local docker container (same version as on the server) **without persistence**:
+
+    docker run -p 5432:5432 --name postgres -e POSTGREES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
+
+Run `psql` via container:
+
+    docker exec -it postgres psql -U cloud_castle cloud_castle
+
 Restore from dump:
 
-    gunzip -c cloud_castle.sql.gz | sudo -u postgres psql cloud_castle
+    gunzip -c cloud_castle.sql.gz | docker exec -i postgres psql -U cloud_castle cloud_castle
