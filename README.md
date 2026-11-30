@@ -15,19 +15,19 @@ Install goose (for SQL migrations):
 Register a user:
 
 ```sh
-go run cmd/register-user/main.go -username joe.doe -role teacher -password topsecret -tenant m346
+go run cmd/register-user/main.go -username joe.doe -role teacher -password topsecret -tenant m999
 ```
 
 Register users from a group YAML file:
 
 ```sh
-go run cmd/register-group/main.go -file group.yaml -password topsecret -role student -tenant m346
+go run cmd/register-group/main.go -file group.yaml -password topsecret -role student -tenant m999
 ```
 
-Register an API key for a user:
+Register an API key for a tenant:
 
 ```sh
-go run cmd/add-api-key/main.go -username joe.doe -zone ch-gva-2 -key EXO… -secret SECRET…
+go run cmd/add-api-key/main.go -tenant m999 -zone ch-gva-2 -key EXO… -secret SECRET…
 ```
 
 Login (and store token):
