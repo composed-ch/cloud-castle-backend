@@ -18,6 +18,7 @@ import (
 	"github.com/composed-ch/cloud-castle-backend/internal/config"
 	"github.com/composed-ch/cloud-castle-backend/internal/db"
 	"github.com/composed-ch/cloud-castle-backend/internal/mailing"
+	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -111,7 +112,7 @@ func (s *Stateful) GetInstances(w http.ResponseWriter, r *http.Request) {
 	instances, err := api.GetOwnInstances(api.Username)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instances: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	payload, err := json.Marshal(instances)
@@ -132,12 +133,12 @@ func (s *Stateful) GetInstanceState(w http.ResponseWriter, r *http.Request) {
 	instance, err := api.GetInstance(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instance: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	owner, ok := instance.Labels["owner"]
 	if !ok || owner != api.Username {
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	payload, err := json.Marshal(map[string]string{"state": instance.State})
@@ -157,18 +158,18 @@ func (s *Stateful) StartInstance(w http.ResponseWriter, r *http.Request) {
 	instance, err := api.GetInstance(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instance: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	owner, ok := instance.Labels["owner"]
 	if !ok || owner != api.Username {
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	err = api.StartInstance(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	accountId, err := db.LoadAccountIdByName(r.Context(), s.Pool, owner)
@@ -189,18 +190,18 @@ func (s *Stateful) StopInstance(w http.ResponseWriter, r *http.Request) {
 	instance, err := api.GetInstance(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instance: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	owner, ok := instance.Labels["owner"]
 	if !ok || owner != api.Username {
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	err = api.StopInstance(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	accountId, err := db.LoadAccountIdByName(r.Context(), s.Pool, owner)
@@ -363,10 +364,24 @@ func (s *Stateful) getAPIAccess(w http.ResponseWriter, r *http.Request) *exoscal
 	api, err := s.GetAPIAccess(subject)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get API access: %v\n", err)
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(apiAccessStatus(err))
 		return nil
 	}
 	return api
+}
+
+func apiAccessStatus(err error) int {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusForbidden
+	}
+	return http.StatusInternalServerError
+}
+
+func exoscaleStatus(err error) int {
+	if errors.Is(err, v3.ErrNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusBadGateway
 }
 
 func jsonBody[T any](r *http.Request) (*T, error) {
