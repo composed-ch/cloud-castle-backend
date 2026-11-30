@@ -27,3 +27,27 @@ func TestRejectsOversizedBody(t *testing.T) {
 		})
 	}
 }
+
+func TestStartAndStopOnlyAcceptPost(t *testing.T) {
+	tests := []struct {
+		method string
+		want   int
+	}{
+		{http.MethodGet, http.StatusMethodNotAllowed},
+		{http.MethodPost, http.StatusUnauthorized},
+	}
+	for _, action := range []string{"start", "stop"} {
+		for _, test := range tests {
+			t.Run(test.method+" "+action, func(t *testing.T) {
+				req := httptest.NewRequest(test.method, "/instance/vm-1/"+action, nil)
+				rec := httptest.NewRecorder()
+
+				handler(&endpoints.Stateful{Config: &config.Config{}}).ServeHTTP(rec, req)
+
+				if rec.Code != test.want {
+					t.Errorf("status = %d, want %d", rec.Code, test.want)
+				}
+			})
+		}
+	}
+}
