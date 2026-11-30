@@ -28,5 +28,8 @@ func main() {
 	mux.HandleFunc("GET /instance/{id}/stop", auth.Authenticated(state.StopInstance))
 	mux.HandleFunc("POST /password/reset", state.ResetPassword)
 	mux.HandleFunc("POST /password/new", state.NewPassword)
-	http.ListenAndServe("127.0.0.1:8080", middleware.AllowCORS(mux))
+	if err := http.ListenAndServe("127.0.0.1:8080", middleware.AllowCORS(mux)); err != nil {
+		fmt.Fprintf(os.Stderr, "start server: %v\n", err)
+		os.Exit(1)
+	}
 }
