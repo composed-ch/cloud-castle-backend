@@ -16,6 +16,10 @@ const maxBodyBytes = 1 << 20
 
 func main() {
 	cfg := config.MustReadConfig()
+	if cfg.JWTSecret == "" {
+		fmt.Fprintln(os.Stderr, "JWT_SECRET is not set")
+		os.Exit(1)
+	}
 	state, err := endpoints.NewStateful(&cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "initializing state: %v\n", err)
@@ -32,10 +36,10 @@ func handler(state *endpoints.Stateful) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /canary", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("OK")) })
 	mux.HandleFunc("POST /login", state.Login)
-	mux.HandleFunc("GET /instances", auth.Authenticated(state.GetInstances))
-	mux.HandleFunc("GET /instance/{id}/state", auth.Authenticated(state.GetInstanceState))
-	mux.HandleFunc("GET /instance/{id}/start", auth.Authenticated(state.StartInstance))
-	mux.HandleFunc("GET /instance/{id}/stop", auth.Authenticated(state.StopInstance))
+	mux.HandleFunc("GET /instances", auth.Authenticated(state.Config.JWTSecret, state.GetInstances))
+	mux.HandleFunc("GET /instance/{id}/state", auth.Authenticated(state.Config.JWTSecret, state.GetInstanceState))
+	mux.HandleFunc("GET /instance/{id}/start", auth.Authenticated(state.Config.JWTSecret, state.StartInstance))
+	mux.HandleFunc("GET /instance/{id}/stop", auth.Authenticated(state.Config.JWTSecret, state.StopInstance))
 	mux.HandleFunc("POST /password/reset", state.ResetPassword)
 	mux.HandleFunc("POST /password/new", state.NewPassword)
 	return middleware.AllowCORS(http.MaxBytesHandler(mux, maxBodyBytes))

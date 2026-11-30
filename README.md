@@ -80,6 +80,8 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
+The environment file must set `JWT_SECRET`, the key for signing login tokens. The server refuses to start without it. Generate one with `openssl rand -base64 48`; changing it logs out all users.
+
 ## Goose
 
 See [usage](https://github.com/pressly/goose?tab=readme-ov-file#usage) for detailed instructions.

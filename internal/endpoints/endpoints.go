@@ -89,7 +89,7 @@ func (s *Stateful) Login(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	tokenStr, err := auth.IssueToken(username)
+	tokenStr, err := auth.IssueToken(s.Config.JWTSecret, username)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -353,7 +353,7 @@ func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
 
 func (s *Stateful) getAPIAccess(w http.ResponseWriter, r *http.Request) *exoscale.APIAccess {
 	authorization := r.Header.Get("Authorization")
-	subject, err := auth.ExtractSubject(authorization)
+	subject, err := auth.ExtractSubject(s.Config.JWTSecret, authorization)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "extract subject: %v\n", err)
 		w.WriteHeader(http.StatusUnauthorized)

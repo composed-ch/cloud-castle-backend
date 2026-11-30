@@ -17,6 +17,7 @@ type Config struct {
 	DatabaseUser  string `env:"DATABASE_USER" envDefault:"cloud_castle"`
 	DatabasePass  string `env:"DATABASE_PASS" envDefault:"topsecret"`
 	PostmarkToken string `env:"POSTMARK_TOKEN" envDefault:"missingToken"`
+	JWTSecret     string `env:"JWT_SECRET"`
 }
 
 func (c *Config) ConnectionString() string {

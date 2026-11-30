@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/composed-ch/cloud-castle-backend/internal/config"
 	"github.com/composed-ch/cloud-castle-backend/internal/endpoints"
 )
 
@@ -16,9 +17,9 @@ func TestRejectsOversizedBody(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 			rec := httptest.NewRecorder()
 
-			// Pass an empty state without a database, so a body that gets past the limit
+			// Pass a state without a database, so a body that gets past the limit
 			// panics on the nil pool instead of passing with some other 400.
-			handler(&endpoints.Stateful{}).ServeHTTP(rec, req)
+			handler(&endpoints.Stateful{Config: &config.Config{}}).ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
