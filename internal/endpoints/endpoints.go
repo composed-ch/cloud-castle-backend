@@ -304,7 +304,7 @@ func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.SufficientlyStrong(payload.Password) {
-		fmt.Fprintf(os.Stderr, "provided password '%s' is too weak by our standards, rejecting reset\n", payload.Password)
+		fmt.Fprintln(os.Stderr, "provided password is too weak by our standards, rejecting reset")
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -335,7 +335,7 @@ func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(payload.Password), bcrypt.DefaultCost)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hashing password %s: %v\n", payload.Password, err)
+		fmt.Fprintf(os.Stderr, "hashing password: %v\n", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
