@@ -227,10 +227,10 @@ func (s *Stateful) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			fmt.Fprintf(os.Stderr, "no account found for password reset by email %s: %v\n", payload.Email, err)
-			w.WriteHeader(http.StatusCreated)
+			w.WriteHeader(http.StatusAccepted)
 		} else {
 			fmt.Fprintf(os.Stderr, "fetch account for password reset by email %s: %v\n", payload.Email, err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 		}
 		return
 	}
@@ -240,37 +240,37 @@ func (s *Stateful) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		"select max(created) from password_reset where account_id = $1", accountId).Scan(&created)
 	if err == nil && created.Valid && created.Time.Add(time.Minute*5).After(time.Now()) {
 		fmt.Fprintf(os.Stderr, "password reset request coming in too soon for %s\n", payload.Email)
-		w.WriteHeader(http.StatusTooManyRequests)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	} else if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			fmt.Fprintf(os.Stderr, "query for existing password reset requests for %s: %v\n", payload.Email, err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 	}
 	token, err := auth.RandomPasswordAlnum(64)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "generate random password: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	hashedToken, err := bcrypt.GenerateFromPassword([]byte(token), bcrypt.DefaultCost)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bcrypt token: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	if hasExistingRequest {
 		if _, err := s.Pool.Exec(context.Background(), "update password_reset set token = $1 where account_id = $2", hashedToken, accountId); err != nil {
 			fmt.Fprintf(os.Stderr, "update passwort reset token: %v\n", err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 	} else {
 		if _, err := s.Pool.Exec(context.Background(), "insert into password_reset (account_id, token) values ($1, $2)", accountId, hashedToken); err != nil {
 			fmt.Fprintf(os.Stderr, "insert passwort reset token: %v\n", err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 	}
@@ -285,10 +285,11 @@ func (s *Stateful) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "send password reset email to %s: %v\n", payload.Email, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	db.LogEvent(r.Context(), s.Pool, db.PASSWORD_REQUESTED, accountId, "email", payload.Email)
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
