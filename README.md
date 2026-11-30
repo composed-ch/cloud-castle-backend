@@ -10,6 +10,23 @@ Install goose (for SQL migrations):
 
     go install github.com/pressly/goose/v3/cmd/goose@latest
 
+## Local Development
+
+Run PostgreSQL as a local docker container:
+
+    docker run -d -p 5432:5432 --name postgres -e POSTGRES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
+
+Create the tables:
+
+    cp sample.env .env
+    goose up
+
+Register a user and an API key (see below), then start the server:
+
+    JWT_SECRET=dev go run ./cmd/cloud-castle
+
+`.env` is only read by goose. The server reads its configuration from environment variables: `JWT_SECRET`, `POSTMARK_TOKEN` and `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASS`.
+
 ## Usage
 
 Register a user:
@@ -110,7 +127,7 @@ Copy it down to the localhost:
 
 Run PostgreSQL as a local docker container (same version as on the server) **without persistence**:
 
-    docker run -p 5432:5432 --name postgres -e POSTGREES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
+    docker run -p 5432:5432 --name postgres -e POSTGRES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
 
 Run `psql` via container:
 
