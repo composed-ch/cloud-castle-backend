@@ -377,7 +377,7 @@ func jsonBody[T any](r *http.Request) (*T, error) {
 	}
 	err = json.Unmarshal(buf.Bytes(), &payload)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshal %s: %v", buf.String(), err)
+		return nil, fmt.Errorf("unmarshal body: %v", err)
 	}
 	return &payload, nil
 }
