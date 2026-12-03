@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
 
 	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/exoscale/egoscale/v3/credentials"
@@ -55,20 +56,44 @@ func (a *APIAccess) GetInstances() ([]*Instance, error) {
 	return instances, nil
 }
 
-func (a *APIAccess) GetOwnInstances(username string) ([]*Instance, error) {
+type InstanceSelector = func(i *Instance) bool
+
+func (a *APIAccess) GetMatchingInstances(pred InstanceSelector) ([]*Instance, error) {
 	instances, err := a.GetInstances()
 	if err != nil {
-		return nil, fmt.Errorf("get own instances of %s: %w", username, err)
+		return nil, fmt.Errorf("get instances: %w", err)
 	}
-	ownInstances := make([]*Instance, 0)
+	var matching []*Instance
 	for _, instance := range instances {
-		if owner, ok := instance.Labels["owner"]; ok {
-			if owner == username {
-				ownInstances = append(ownInstances, instance)
-			}
+		if pred(instance) {
+			matching = append(matching, instance)
 		}
 	}
-	return ownInstances, nil
+	return matching, nil
+}
+
+func (a *APIAccess) GetOwnInstances(username string) ([]*Instance, error) {
+	return a.GetMatchingInstances(func(i *Instance) bool {
+		if owner, ok := i.Labels["owner"]; ok {
+			if owner == username {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func (a *APIAccess) GetAuthorizedInstances(username string) ([]*Instance, error) {
+	return a.GetMatchingInstances(func(i *Instance) bool {
+		if authorized, ok := i.Labels["authorized"]; ok {
+			for user := range strings.SplitSeq(authorized, ",") {
+				if user == username {
+					return true
+				}
+			}
+		}
+		return false
+	})
 }
 
 func (a *APIAccess) GetInstance(id string) (*Instance, error) {
