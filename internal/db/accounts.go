@@ -42,7 +42,7 @@ func LoadAccountIdByName(ctx context.Context, pool *pgxpool.Pool, name string) (
 func LoadAccountIdByEmail(ctx context.Context, pool *pgxpool.Pool, email string) (int, error) {
 	var id int
 	if err := pool.QueryRow(ctx, "select id from account where lower(email) = lower($1)", email).Scan(&id); err != nil {
-		return -1, fmt.Errorf("load account id by name '%s': %v", email, err)
+		return -1, fmt.Errorf("load account id by email '%s': %w", email, err)
 	}
 	return id, nil
 }

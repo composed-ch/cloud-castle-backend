@@ -18,6 +18,7 @@ import (
 	"github.com/composed-ch/cloud-castle-backend/internal/config"
 	"github.com/composed-ch/cloud-castle-backend/internal/db"
 	"github.com/composed-ch/cloud-castle-backend/internal/mailing"
+	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -89,7 +90,7 @@ func (s *Stateful) Login(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	tokenStr, err := auth.IssueToken(username)
+	tokenStr, err := auth.IssueToken(s.Config.JWTSecret, username)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -111,7 +112,7 @@ func (s *Stateful) GetInstances(w http.ResponseWriter, r *http.Request) {
 	instances, err := api.GetOwnInstances(api.Username)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instances: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	payload, err := json.Marshal(instances)
@@ -132,12 +133,12 @@ func (s *Stateful) GetInstanceState(w http.ResponseWriter, r *http.Request) {
 	instance, err := api.GetInstance(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instance: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	owner, ok := instance.Labels["owner"]
 	if !ok || owner != api.Username {
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	payload, err := json.Marshal(map[string]string{"state": instance.State})
@@ -157,18 +158,18 @@ func (s *Stateful) StartInstance(w http.ResponseWriter, r *http.Request) {
 	instance, err := api.GetInstance(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instance: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	owner, ok := instance.Labels["owner"]
 	if !ok || owner != api.Username {
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	err = api.StartInstance(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	accountId, err := db.LoadAccountIdByName(r.Context(), s.Pool, owner)
@@ -189,18 +190,18 @@ func (s *Stateful) StopInstance(w http.ResponseWriter, r *http.Request) {
 	instance, err := api.GetInstance(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get instance: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	owner, ok := instance.Labels["owner"]
 	if !ok || owner != api.Username {
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
 	err = api.StopInstance(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(exoscaleStatus(err))
 		return
 	}
 	accountId, err := db.LoadAccountIdByName(r.Context(), s.Pool, owner)
@@ -227,10 +228,10 @@ func (s *Stateful) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			fmt.Fprintf(os.Stderr, "no account found for password reset by email %s: %v\n", payload.Email, err)
-			w.WriteHeader(http.StatusCreated)
+			w.WriteHeader(http.StatusAccepted)
 		} else {
 			fmt.Fprintf(os.Stderr, "fetch account for password reset by email %s: %v\n", payload.Email, err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 		}
 		return
 	}
@@ -240,37 +241,37 @@ func (s *Stateful) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		"select max(created) from password_reset where account_id = $1", accountId).Scan(&created)
 	if err == nil && created.Valid && created.Time.Add(time.Minute*5).After(time.Now()) {
 		fmt.Fprintf(os.Stderr, "password reset request coming in too soon for %s\n", payload.Email)
-		w.WriteHeader(http.StatusTooManyRequests)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	} else if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			fmt.Fprintf(os.Stderr, "query for existing password reset requests for %s: %v\n", payload.Email, err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 	}
 	token, err := auth.RandomPasswordAlnum(64)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "generate random password: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	hashedToken, err := bcrypt.GenerateFromPassword([]byte(token), bcrypt.DefaultCost)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bcrypt token: %v\n", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	if hasExistingRequest {
 		if _, err := s.Pool.Exec(context.Background(), "update password_reset set token = $1 where account_id = $2", hashedToken, accountId); err != nil {
 			fmt.Fprintf(os.Stderr, "update passwort reset token: %v\n", err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 	} else {
 		if _, err := s.Pool.Exec(context.Background(), "insert into password_reset (account_id, token) values ($1, $2)", accountId, hashedToken); err != nil {
 			fmt.Fprintf(os.Stderr, "insert passwort reset token: %v\n", err)
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 	}
@@ -285,10 +286,11 @@ func (s *Stateful) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "send password reset email to %s: %v\n", payload.Email, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	db.LogEvent(r.Context(), s.Pool, db.PASSWORD_REQUESTED, accountId, "email", payload.Email)
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
@@ -304,7 +306,7 @@ func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.SufficientlyStrong(payload.Password) {
-		fmt.Fprintf(os.Stderr, "provided password '%s' is too weak by our standards, rejecting reset\n", payload.Password)
+		fmt.Fprintln(os.Stderr, "provided password is too weak by our standards, rejecting reset")
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -335,7 +337,7 @@ func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(payload.Password), bcrypt.DefaultCost)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hashing password %s: %v\n", payload.Password, err)
+		fmt.Fprintf(os.Stderr, "hashing password: %v\n", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
@@ -353,7 +355,7 @@ func (s *Stateful) NewPassword(w http.ResponseWriter, r *http.Request) {
 
 func (s *Stateful) getAPIAccess(w http.ResponseWriter, r *http.Request) *exoscale.APIAccess {
 	authorization := r.Header.Get("Authorization")
-	subject, err := auth.ExtractSubject(authorization)
+	subject, err := auth.ExtractSubject(s.Config.JWTSecret, authorization)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "extract subject: %v\n", err)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -362,10 +364,24 @@ func (s *Stateful) getAPIAccess(w http.ResponseWriter, r *http.Request) *exoscal
 	api, err := s.GetAPIAccess(subject)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get API access: %v\n", err)
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(apiAccessStatus(err))
 		return nil
 	}
 	return api
+}
+
+func apiAccessStatus(err error) int {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusForbidden
+	}
+	return http.StatusInternalServerError
+}
+
+func exoscaleStatus(err error) int {
+	if errors.Is(err, v3.ErrNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusBadGateway
 }
 
 func jsonBody[T any](r *http.Request) (*T, error) {
@@ -377,7 +393,7 @@ func jsonBody[T any](r *http.Request) (*T, error) {
 	}
 	err = json.Unmarshal(buf.Bytes(), &payload)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshal %s: %v", buf.String(), err)
+		return nil, fmt.Errorf("unmarshal body: %v", err)
 	}
 	return &payload, nil
 }

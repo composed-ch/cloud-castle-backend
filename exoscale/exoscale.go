@@ -3,6 +3,7 @@ package exoscale
 import (
 	"context"
 	"fmt"
+	"net"
 
 	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/exoscale/egoscale/v3/credentials"
@@ -30,7 +31,7 @@ type Instance struct {
 	ID     string            `json:"id"`
 	Name   string            `json:"name"`
 	Labels map[string]string `json:"labels"`
-	IP     string            `json:"ip"`
+	IP     *string           `json:"ip"`
 	State  string            `json:"state"`
 }
 
@@ -111,7 +112,7 @@ func fromListInstance(instance *v3.ListInstancesResponseInstances) *Instance {
 		ID:     instance.ID.String(),
 		Name:   instance.Name,
 		Labels: instance.Labels,
-		IP:     instance.PublicIP.To4().String(),
+		IP:     publicIPv4(instance.PublicIP),
 		State:  string(instance.State),
 	}
 }
@@ -121,7 +122,16 @@ func fromInstance(instance *v3.Instance) *Instance {
 		ID:     instance.ID.String(),
 		Name:   instance.Name,
 		Labels: instance.Labels,
-		IP:     instance.PublicIP.To4().String(),
+		IP:     publicIPv4(instance.PublicIP),
 		State:  string(instance.State),
 	}
+}
+
+func publicIPv4(ip net.IP) *string {
+	v4 := ip.To4()
+	if v4 == nil {
+		return nil
+	}
+	s := v4.String()
+	return &s
 }

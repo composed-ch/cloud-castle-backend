@@ -10,24 +10,41 @@ Install goose (for SQL migrations):
 
     go install github.com/pressly/goose/v3/cmd/goose@latest
 
+## Local Development
+
+Run PostgreSQL as a local docker container:
+
+    docker run -d -p 5432:5432 --name postgres -e POSTGRES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
+
+Create the tables:
+
+    cp sample.env .env
+    goose up
+
+Register a user and an API key (see below), then start the server:
+
+    JWT_SECRET=dev go run ./cmd/cloud-castle
+
+`.env` is only read by goose. The server reads its configuration from environment variables: `JWT_SECRET`, `POSTMARK_TOKEN` and `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASS`.
+
 ## Usage
 
 Register a user:
 
 ```sh
-go run cmd/register-user/main.go -username joe.doe -role teacher -password topsecret -tenant m346
+go run cmd/register-user/main.go -username joe.doe -role teacher -password topsecret -tenant m999
 ```
 
 Register users from a group YAML file:
 
 ```sh
-go run cmd/register-group/main.go -file group.yaml -password topsecret -role student -tenant m346
+go run cmd/register-group/main.go -file group.yaml -password topsecret -role student -tenant m999
 ```
 
-Register an API key for a user:
+Register an API key for a tenant:
 
 ```sh
-go run cmd/add-api-key/main.go -username joe.doe -zone ch-gva-2 -key EXO… -secret SECRET…
+go run cmd/add-api-key/main.go -tenant m999 -zone ch-gva-2 -key EXO… -secret SECRET…
 ```
 
 Login (and store token):
@@ -80,6 +97,8 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
+The environment file must set `JWT_SECRET`, the key for signing login tokens. The server refuses to start without it. Generate one with `openssl rand -base64 48`; changing it logs out all users.
+
 ## Goose
 
 See [usage](https://github.com/pressly/goose?tab=readme-ov-file#usage) for detailed instructions.
@@ -108,7 +127,7 @@ Copy it down to the localhost:
 
 Run PostgreSQL as a local docker container (same version as on the server) **without persistence**:
 
-    docker run -p 5432:5432 --name postgres -e POSTGREES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
+    docker run -p 5432:5432 --name postgres -e POSTGRES_DB=cloud_castle -e POSTGRES_USER=cloud_castle -e POSTGRES_PASSWORD=topsecret postgres:15.9
 
 Run `psql` via container:
 
